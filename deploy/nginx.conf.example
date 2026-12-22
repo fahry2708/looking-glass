@@ -1,0 +1,26 @@
+# /etc/nginx/conf.d/lg.example.com.conf
+server {
+    listen 80;
+    server_name lg.example.com;
+
+    root /var/www/lookingglass;
+    index index.php;
+
+    # alamat rapi: /mtr/1.1.1.1, /ping/google.com, dst. dilayani index.php
+    location / {
+        try_files $uri $uri/ /index.php;
+    }
+
+    # jangan sajikan file konfigurasi/dokumentasi
+    location ~ ^/(config(\.example)?\.php|README\.md|LICENSE|deploy/|\.git) {
+        return 404;
+    }
+
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_pass unix:/run/php-fpm/www.sock;
+        fastcgi_index index.php;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    }
+}
+# HTTPS: jalankan `certbot --nginx -d lg.example.com` setelah DNS mengarah ke server.
