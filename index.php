@@ -5,6 +5,16 @@ function h($v): string { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8
 $nama = (string) $CFG['nama_jaringan'];
 $asn = (int) $CFG['asn'];
 $hostLg = (string) ($CFG['host'] ?: ($_SERVER['HTTP_HOST'] ?? ''));
+$base = rtrim((string) ($CFG['base'] ?? ''), '/');
+// server pertama = server ini; server_lain = looking glass lain yang bisa dipilih
+$servers = [['id' => 'lokal', 'nama' => (string) (($CFG['nama_server'] ?? '') ?: $hostLg), 'jaringan' => $nama, 'asn' => $asn,
+             'lokasi' => (string) $CFG['lokasi'], 'api' => $base . '/api.php']];
+foreach ((array) ($CFG['server_lain'] ?? []) as $sv) {
+    if (empty($sv['id']) || empty($sv['api'])) continue;
+    $servers[] = ['id' => (string) $sv['id'], 'nama' => (string) ($sv['nama'] ?? $sv['id']), 'jaringan' => (string) ($sv['jaringan'] ?? ''),
+                  'asn' => (int) ($sv['asn'] ?? 0), 'lokasi' => (string) ($sv['lokasi'] ?? ''), 'api' => (string) $sv['api']];
+}
+$JSON = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
 $ipPengunjung = $_SERVER['REMOTE_ADDR'] ?? '';
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
@@ -42,6 +52,12 @@ header.atas{display:flex;align-items:center;justify-content:space-between;gap:16
 .titik{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(52,211,153,.6);animation:denyut 2s infinite;margin-right:6px;vertical-align:1px}
 @keyframes denyut{70%{box-shadow:0 0 0 8px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
 .kartu{background:var(--kartu);border:1px solid var(--garis);border-radius:18px;padding:22px;backdrop-filter:blur(10px);box-shadow:0 20px 50px -20px rgba(0,0,0,.6)}
+.server{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px;font-size:13px;color:var(--redup)}
+.server button{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:1px;padding:8px 14px;border-radius:12px;border:1px solid var(--garis);background:rgba(2,6,23,.5);color:var(--redup);transition:.15s}
+.server button b{color:var(--teks);font-size:13.5px}
+.server button small{font:11.5px var(--mono)}
+.server button:hover{border-color:rgba(56,189,248,.5)}
+.server button[aria-checked=true]{border-color:rgba(56,189,248,.8);background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(129,140,248,.16));box-shadow:0 0 0 3px rgba(56,189,248,.1)}
 .tab{display:flex;gap:6px;background:rgba(2,6,23,.55);padding:5px;border-radius:14px;border:1px solid var(--garis);width:max-content;max-width:100%;overflow-x:auto}
 .tab button{all:unset;cursor:pointer;padding:9px 16px;border-radius:10px;color:var(--redup);font-weight:600;font-size:14px;white-space:nowrap;transition:.15s}
 .tab button:hover{color:var(--teks)}
@@ -137,13 +153,20 @@ footer p{margin:4px 0}
       </div>
     </div>
     <div class="lencana">
-      <span><i class="titik"></i><b>AS<?= $asn ?></b> · <?= h($nama) ?></span>
-      <?php if ($CFG['lokasi']): ?><span>Lokasi <b><?= h($CFG['lokasi']) ?></b></span><?php endif; ?>
+      <span><i class="titik"></i><b id="lenAsn">AS<?= $asn ?></b> · <span id="lenNama" style="all:unset"><?= h($nama) ?></span></span>
+      <span id="lenLok"<?= $CFG['lokasi'] ? '' : ' hidden' ?>>Lokasi <b><?= h($CFG['lokasi']) ?></b></span>
       <span>IP Anda <b id="ipku"><?= htmlspecialchars($ipPengunjung) ?></b></span>
     </div>
   </header>
 
   <main class="kartu">
+    <?php if (count($servers) > 1): ?>
+    <div class="server" role="radiogroup" aria-label="Pilih server">Server:
+      <?php foreach ($servers as $i => $sv): ?>
+      <button type="button" role="radio" data-id="<?= h($sv['id']) ?>" aria-checked="<?= $i === 0 ? 'true' : 'false' ?>"><b><?= h($sv['nama']) ?></b><small><?= $sv['asn'] ? 'AS' . $sv['asn'] : '' ?><?= $sv['jaringan'] ? ' · ' . h($sv['jaringan']) : '' ?></small></button>
+      <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
     <div class="tab" role="tablist">
       <button role="tab" data-cmd="mtr" aria-selected="true">MTR</button>
       <button role="tab" data-cmd="traceroute" aria-selected="false">Traceroute</button>
@@ -190,6 +213,17 @@ footer p{margin:4px 0}
     whois: 'WHOIS menerima IP, nama domain, atau nomor AS (contoh: AS<?= $asn ?>).'
   };
   let cmd = 'mtr', sibuk = false, dataTerakhir = null;
+  const BASE = <?= json_encode($base, $JSON) ?>, SERVERS = <?= json_encode($servers, $JSON) ?>;
+  let srv = SERVERS[0];
+  function pilihServer(id) {
+    srv = SERVERS.find(x => x.id === id) || SERVERS[0];
+    document.querySelectorAll('.server button').forEach(b => b.setAttribute('aria-checked', b.dataset.id === srv.id));
+    $('#lenAsn').textContent = srv.asn ? 'AS' + srv.asn : '';
+    $('#lenNama').textContent = srv.jaringan || srv.nama;
+    const lok = $('#lenLok'); lok.hidden = !srv.lokasi; lok.querySelector('b').textContent = srv.lokasi;
+  }
+  document.querySelectorAll('.server button').forEach(b => b.addEventListener('click', () => { pilihServer(b.dataset.id); if (!sibuk && input.value.trim()) form.requestSubmit(); }));
+  const alamatHasil = (c, t) => `${BASE}/${c}/${encodeURIComponent(t)}` + (srv !== SERVERS[0] ? `?s=${encodeURIComponent(srv.id)}` : '');
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const bendera = cc => /^[A-Z]{2}$/.test(cc || '') ? String.fromCodePoint(...[...cc].map(c => 127397 + c.charCodeAt(0))) : '';
@@ -211,19 +245,20 @@ footer p{margin:4px 0}
     const target = input.value.trim();
     if (!target) return;
     sibuk = true; kirim.disabled = true;
-    history.replaceState(null, '', `/${cmd}/${encodeURIComponent(target)}`);
+    history.replaceState(null, '', alamatHasil(cmd, target));
     hasil.style.display = 'block';
     const t0 = Date.now();
     hasil.innerHTML = `<div class="muat"><div class="putar"></div><div>Menjalankan <b>${esc(cmd.toUpperCase())}</b> ke <code>${esc(target)}</code>… <span id="detik">0</span> dtk</div></div>`;
     const jam = setInterval(() => { const d = $('#detik'); if (d) d.textContent = Math.floor((Date.now() - t0) / 1000); }, 500);
     try {
       const fd = new FormData(); fd.append('cmd', cmd); fd.append('target', target);
-      const r = await fetch('/api.php', { method: 'POST', body: fd });
-      const d = await r.json().catch(() => ({ error: 'Respons server tidak valid.' }));
+      const r = await fetch(srv.api, { method: 'POST', body: fd });
+      const d = await r.json().catch(() => ({ error: srv === SERVERS[0] ? 'Respons server tidak valid.' : 'Server ' + srv.nama + ' tidak memberi respons yang valid.' }));
       if (d.error) throw new Error(d.error);
       dataTerakhir = d; tampil(d);
     } catch (err) {
-      hasil.innerHTML = `<div class="galat">⚠️ ${esc(err.message || 'Gagal menghubungi server.')}</div>`;
+      const pesan = err instanceof TypeError ? `Gagal menghubungi server ${srv.nama}.` : (err.message || 'Gagal menghubungi server.');
+      hasil.innerHTML = `<div class="galat">⚠️ ${esc(pesan)}</div>`;
     } finally { clearInterval(jam); sibuk = false; kirim.disabled = false; }
   });
 
@@ -338,12 +373,14 @@ footer p{margin:4px 0}
   // jalankan otomatis dari tautan ?cmd=...&target=...
   // alamat rapi: /mtr/google.com ; tautan lama ?cmd=..&target=.. tetap didukung
   const CMD = ['mtr', 'traceroute', 'ping', 'whois'];
-  const m = location.pathname.match(/^\/(mtr|traceroute|ping|whois)(?:\/([^\/]+))?\/?$/);
+  const jalurIni = location.pathname.startsWith(BASE + '/') ? location.pathname.slice(BASE.length) : location.pathname;
+  const m = jalurIni.match(/^\/(mtr|traceroute|ping|whois)(?:\/([^\/]+))?\/?$/);
   const q = new URLSearchParams(location.search);
+  if (q.get('s')) pilihServer(q.get('s'));
   const c = m ? m[1] : q.get('cmd'), t = m ? (m[2] ? decodeURIComponent(m[2]) : '') : (q.get('target') || '');
   if (CMD.includes(c)) pilihTab(c);
   if (t) { input.value = t; form.requestSubmit(); }
-  else if (q.toString() || (location.pathname !== '/' && !m)) history.replaceState(null, '', '/');
+  else if (q.toString() || (jalurIni !== '/' && !m)) history.replaceState(null, '', BASE + '/');
 })();
 </script>
 </body>

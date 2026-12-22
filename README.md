@@ -21,6 +21,9 @@ jadi terlihat jelas operator mana saja yang dilewati paket.
   - batas per pengunjung (default 20 permintaan / 10 menit, jeda 4 detik) dan
     maksimal 3 perintah berjalan bersamaan.
 - IPv4 dan IPv6.
+- **Pilihan server**: satu halaman bisa menjalankan tes dari beberapa looking glass
+  (server ini atau server lain yang Anda kelola), lihat [Beberapa server](#beberapa-server).
+- Bisa dipasang di root domain atau di subfolder (mis. `https://contoh.id/lg/`).
 
 ## Kebutuhan
 
@@ -72,16 +75,64 @@ Semua pengaturan ada di `config.php` (salinan dari `config.example.php`):
 | `logo` | Path logo (mis. `/logo.png`), kosong = tanpa logo |
 | `footer` | Teks/HTML tambahan di footer |
 | `zona_waktu` | Zona waktu PHP |
+| `base` | Subfolder jika tidak di root domain, mis. `/lg` |
+| `nama_server` | Label server ini di pilihan server |
+| `server_lain` | Daftar looking glass lain yang bisa dipilih |
+| `cors_izin` | Domain lain yang boleh memakai API server ini |
+| `mtr_packet` | Path `mtr-packet`, kosong = dicari otomatis |
 | `data_dir` | Folder cache dan rate limit |
 | `maks_slot`, `jeda_min`, `kuota` | Batas pemakaian |
 
 `config.php` tidak ikut di-commit (ada di `.gitignore`).
+
+## Beberapa server
+
+Halaman di server A bisa menampilkan pilihan server, misalnya A (lokal) dan B. Saat B dipilih,
+browser pengunjung memanggil `api.php` milik B langsung, jadi tes benar-benar berjalan dari
+jaringan B dan batas pemakaian tetap dihitung per IP pengunjung.
+
+Di `config.php` server **A**:
+
+```php
+'nama_server' => 'lg-a.contoh.net',
+'server_lain' => [
+    ['id' => 'b', 'nama' => 'lg-b.contoh.net', 'jaringan' => 'Contoh Net B', 'asn' => 64501,
+     'lokasi' => 'Surabaya', 'api' => 'https://lg-b.contoh.net/api.php'],
+],
+```
+
+Di `config.php` server **B**, izinkan halaman A memakai API-nya:
+
+```php
+'cors_izin' => ['https://lg-a.contoh.net'],
+```
+
+Tautan hasil dari server lain memakai parameter `?s=<id>`, mis. `/mtr/1.1.1.1?s=b`.
+
+## Dipasang di subfolder
+
+Isi `'base' => '/lg'` di `config.php`, lalu di nginx:
+
+```nginx
+location ^~ /lg/ {
+    try_files $uri $uri/ /lg/index.php;
+    location ~ ^/lg/(config(\.example)?\.php|README\.md|LICENSE|deploy/) { return 404; }
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_pass unix:/run/php-fpm/www.sock;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    }
+}
+```
 
 ## Catatan
 
 - **PATH PHP-FPM**: PHP-FPM biasanya berjalan dengan PATH terbatas, padahal `ping` dan
   `mtr-packet` ada di `/usr/sbin`. `api.php` sudah menyetel `PATH` dan `MTR_PACKET` sendiri.
   Kalau `mtr-packet` Anda ada di lokasi lain, sesuaikan fungsi `jalankan()`.
+- **`shell_exec` dimatikan**: panel hosting (aaPanel, cPanel, dll.) biasanya mematikan
+  `shell_exec` di `disable_functions`. Jangan melonggarkannya untuk semua situs; jalankan
+  looking glass di pool/instance PHP-FPM terpisah dengan `php.ini` sendiri dan user sendiri.
 - **SELinux** (RHEL/Alma/Rocky): dalam mode enforcing, PHP-FPM bisa diblokir saat menjalankan
   `mtr`/`ping`. Cek `ausearch -m avc -ts recent` kalau perintah gagal tanpa pesan jelas.
 - **Packet loss di hop tengah** yang tidak berlanjut ke hop berikutnya biasanya karena router

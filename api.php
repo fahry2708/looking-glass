@@ -13,6 +13,15 @@ define('MAX_SLOT',  (int) $CFG['maks_slot']);   // perintah yang boleh jalan ber
 define('JEDA_MIN',  (int) $CFG['jeda_min']);    // detik antar permintaan per pengunjung
 define('KUOTA',     (int) $CFG['kuota']);       // permintaan per 10 menit per pengunjung
 
+// izinkan halaman looking glass di domain lain memakai server ini (pilihan server)
+$asal = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
+if ($asal !== '' && in_array($asal, (array) ($CFG['cors_izin'] ?? []), true)) {
+    header('Access-Control-Allow-Origin: ' . $asal);
+    header('Access-Control-Allow-Methods: POST, OPTIONS');
+    header('Vary: Origin');
+}
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') { http_response_code(204); exit; }
+
 function keluar(array $a, int $code = 200): void {
     http_response_code($code);
     echo json_encode($a, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
@@ -24,9 +33,17 @@ function ip_publik($ip): bool {
     return is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
 }
 
+function mtr_packet(): string {
+    global $CFG;
+    if (!empty($CFG['mtr_packet'])) return (string) $CFG['mtr_packet'];
+    foreach (['/usr/sbin/mtr-packet', '/usr/bin/mtr-packet', '/usr/local/sbin/mtr-packet', '/usr/local/bin/mtr-packet'] as $p) {
+        if (is_file($p)) return $p;
+    }
+    return 'mtr-packet';
+}
 function jalankan(array $args, int $batas): string {
-    // PHP-FPM berjalan dengan PATH terbatas; ping dan mtr-packet ada di /usr/sbin
-    $cmd = 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin MTR_PACKET=/usr/sbin/mtr-packet timeout ' . $batas . ' ' . implode(' ', array_map('escapeshellarg', $args)) . ' 2>&1';
+    // PHP-FPM berjalan dengan PATH terbatas; ping dan mtr-packet bisa ada di /usr/sbin
+    $cmd = 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin MTR_PACKET=' . escapeshellarg(mtr_packet()) . ' timeout ' . $batas . ' ' . implode(' ', array_map('escapeshellarg', $args)) . ' 2>&1';
     return (string) shell_exec($cmd);
 }
 

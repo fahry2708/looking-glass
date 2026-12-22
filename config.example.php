@@ -11,6 +11,18 @@ return [
     'logo'          => '',                    // mis. '/logo.png'; kosong = tanpa logo
     'footer'        => '',                    // teks/HTML tambahan di footer (tidak di-escape)
     'zona_waktu'    => 'Asia/Jakarta',
+    'base'          => '',                    // subfolder jika tidak di root domain, mis. '/lg'
+
+    // pilihan server: looking glass lain yang bisa dipilih pengunjung dari halaman ini.
+    // Server lain itu harus mencantumkan domain halaman ini di 'cors_izin' miliknya.
+    'nama_server'   => '',                    // label server ini di pilihan; kosong = nama host
+    'server_lain'   => [
+        // ['id' => 'jkt', 'nama' => 'lg.contoh.net', 'jaringan' => 'Contoh Net', 'asn' => 64501,
+        //  'lokasi' => 'Jakarta', 'api' => 'https://lg.contoh.net/api.php'],
+    ],
+    // domain lain yang boleh memakai API server ini, mis. ['https://contoh.id']
+    'cors_izin'     => [],
+    'mtr_packet'    => '',                    // path mtr-packet; kosong = dicari otomatis
 
     // batas pemakaian
     'data_dir'      => '/var/lib/lookingglass', // cache ASN, rate limit, lock
